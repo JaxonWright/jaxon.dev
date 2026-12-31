@@ -1,5 +1,6 @@
+<p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
 @if (current(); as track) {
-  <section class="now-playing" aria-labelledby="now-playing-heading" aria-live="polite">
+  <section class="now-playing" aria-labelledby="now-playing-heading">
     <h2 id="now-playing-heading">{{ track.nowPlaying ? 'Now playing' : 'Last played' }}</h2>
     <a class="np" [href]="track.url || 'https://www.last.fm'" target="_blank" rel="noopener noreferrer"
        [attr.aria-label]="(track.nowPlaying ? 'Now playing: ' : 'Last played: ') + track.track + ' by ' + track.artist + ' on Last.fm'">

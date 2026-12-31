@@ -70,6 +70,7 @@ describe('NowPlayingComponent', () => {
     const link = el.querySelector('a.np') as HTMLAnchorElement;
     expect(link.href).toBe(playing.track.url);
     expect(link.getAttribute('aria-label')).toContain('Now playing: Apocalypse Dreams by Tame Impala');
+    expect(el.querySelector('[aria-live="polite"]')?.textContent).toBe('Now playing: Apocalypse Dreams by Tame Impala');
   });
 
   it('labels the most recent scrobble as last played and shows when', async () => {
@@ -82,17 +83,20 @@ describe('NowPlayingComponent', () => {
     expect(el.querySelector('time')?.getAttribute('datetime')).toBe(recent.track.playedAt);
     expect(el.querySelector('time')?.textContent).toBe('12 minutes ago');
     expect(el.querySelector('.art-fallback')).not.toBeNull();
+    expect(el.querySelector('[aria-live="polite"]')?.textContent)
+      .toBe('Last played: Feels Like We Only Go Backwards by Tame Impala, 12 minutes ago');
   });
 
   it('hides itself when the API errors or returns nothing', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ track: null })));
     const empty = await render();
     expect(empty.el.querySelector('.now-playing')).toBeNull();
+    expect(empty.el.querySelector('[aria-live="polite"]')).not.toBeNull();
 
     TestBed.resetTestingModule();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     const failed = await render();
     expect(failed.el.querySelector('.now-playing')).toBeNull();
-    expect(failed.el.textContent?.trim()).toBe('');
+    expect(failed.el.querySelector('[aria-live="polite"]')?.textContent?.trim()).toBe('');
   });
 });

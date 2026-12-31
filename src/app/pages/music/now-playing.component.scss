@@ -1,3 +1,7 @@
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
 .now-playing { margin: 0 0 16px; }
 .np {
   display: flex; gap: 12px; align-items: flex-start; padding: 6px;
