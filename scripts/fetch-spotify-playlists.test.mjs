@@ -43,6 +43,7 @@ test('maps public playlists and drops private ones without changing the output s
     playlist('pub', 'Prime Rock', { description: 'R&amp;B', trackCount: 12 }),
     playlist('priv', 'Secret', { public: false }),
     playlist('items', 'Counted', { tracks: undefined, items: { total: 8 } }),
+    playlist('1wLtKUWZY7t2BXFz7XLa9P', 'B A N G E R S - ThePrimeagen', { tracks: undefined, items: undefined }),
   ]);
   assert.deepEqual(mapped, [
     {
@@ -60,6 +61,14 @@ test('maps public playlists and drops private ones without changing the output s
       url: 'https://open.spotify.com/playlist/items',
       imageUrl: 'https://i.scdn.co/image/items',
       trackCount: 8,
+    },
+    {
+      id: '1wLtKUWZY7t2BXFz7XLa9P',
+      name: 'B A N G E R S - ThePrimeagen',
+      description: '',
+      url: 'https://open.spotify.com/playlist/1wLtKUWZY7t2BXFz7XLa9P',
+      imageUrl: 'https://i.scdn.co/image/1wLtKUWZY7t2BXFz7XLa9P',
+      trackCount: 265,
     },
   ]);
 });
@@ -107,11 +116,12 @@ test('falls back to client credentials when no refresh token is set', async () =
     clientId: 'client-id',
     clientSecret: 'client-secret',
     refreshToken: '',
+    userId: 'custom-user',
     fetchImpl,
   });
 
   assert.equal(String(calls[0].init.body), 'grant_type=client_credentials');
-  assert.match(calls[1].url, /^https:\/\/api\.spotify\.com\/v1\/users\/1265176482\/playlists\?/);
+  assert.match(calls[1].url, /^https:\/\/api\.spotify\.com\/v1\/users\/custom-user\/playlists\?/);
   assert.equal(calls[1].init.headers.Authorization, 'Bearer app-token');
 });
 

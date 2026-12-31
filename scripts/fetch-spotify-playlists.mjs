@@ -40,18 +40,31 @@ export const SPOTIFY_PLAYLISTS: SpotifyPlaylist[] = ${JSON.stringify(playlists, 
   console.log(`Wrote ${playlists.length} playlists to ${relative(resolve(import.meta.dirname, '..'), file)}`);
 }
 
+function snapshotCounts() {
+  try {
+    const snapshot = JSON.parse(readFileSync(SNAPSHOT, 'utf8'));
+    return new Map(snapshot.filter(p => p?.id && typeof p.trackCount === 'number').map(p => [p.id, p.trackCount]));
+  } catch {
+    return new Map();
+  }
+}
+
 /** Public playlists only. Client-credentials responses are already public; a user token can also return private ones. */
-export function mapPlaylists(items) {
+export function mapPlaylists(items, counts = snapshotCounts()) {
   return items
     .filter(p => p && p.public !== false)
-    .map(p => ({
-      id: p.id,
-      name: htmlToText(p.name),
-      description: htmlToText(p.description || ''),
-      url: p.external_urls.spotify,
-      imageUrl: p.images?.[0]?.url || '',
-      trackCount: p.tracks?.total ?? p.items?.total ?? 0,
-    }));
+    .map(p => {
+      const liveCount = p.tracks?.total ?? p.items?.total;
+      return {
+        id: p.id,
+        name: htmlToText(p.name),
+        description: htmlToText(p.description || ''),
+        url: p.external_urls.spotify,
+        imageUrl: p.images?.[0]?.url || '',
+        // Development Mode can omit track totals for followed playlists. Keep the snapshot count instead of writing 0.
+        trackCount: typeof liveCount === 'number' ? liveCount : (counts.get(p.id) ?? 0),
+      };
+    });
 }
 
 export async function fetchUserPlaylists(accessToken, { userId = SPOTIFY_USER_ID, userToken = false, fetchImpl = fetch } = {}) {
