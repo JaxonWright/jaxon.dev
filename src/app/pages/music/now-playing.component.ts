@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject } from '@angular/core';
 import { NowPlayingPoll } from '@services/now-playing-poll';
 
 let nextHeading = 0;
@@ -17,10 +17,10 @@ export class NowPlayingComponent implements OnInit {
   /** Kept on a region that stays in the DOM so screen readers hear track changes. */
   readonly announcement = this.poll.announcement;
   readonly headingId = `now-playing-heading-${++nextHeading}`;
-  readonly announceLive = signal(false);
+  readonly announceLive = computed(() => this.poll.announcer() === this.owner);
 
   ngOnInit(): void {
-    this.announceLive.set(this.poll.claimAnnouncement(this.owner));
+    this.poll.claimAnnouncement(this.owner);
     this.poll.connect();
     this.destroyRef.onDestroy(() => {
       this.poll.disconnect();

@@ -9,22 +9,23 @@ export class NowPlayingPoll {
   private readonly destroyRef = inject(DestroyRef);
   readonly current = signal<NowPlayingTrack | null>(null);
   readonly announcement = signal('');
+  /** The first mounted widget owns the live region so two copies do not announce the same track twice. */
+  readonly announcer = signal<object | null>(null);
   private listeners = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private inflight: Promise<void> | null = null;
   private lastAnnouncedKey = '';
-  private announcer: object | null = null;
+  private owners: object[] = [];
   private readonly onVis = () => { if (document.visibilityState === 'visible') void this.refresh(); };
 
-  /** The first mounted widget owns the live region so two copies do not announce the same track twice. */
-  claimAnnouncement(owner: object): boolean {
-    if (this.announcer && this.announcer !== owner) return false;
-    this.announcer = owner;
-    return true;
+  claimAnnouncement(owner: object): void {
+    if (!this.owners.includes(owner)) this.owners.push(owner);
+    this.announcer.set(this.owners[0] ?? null);
   }
 
   releaseAnnouncement(owner: object): void {
-    if (this.announcer === owner) this.announcer = null;
+    this.owners = this.owners.filter(item => item !== owner);
+    this.announcer.set(this.owners[0] ?? null);
   }
 
   constructor() {
@@ -52,6 +53,10 @@ export class NowPlayingPoll {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     document.removeEventListener('visibilitychange', this.onVis);
+    // Drop the last track so a later visit does not flash a song that may have stopped.
+    this.current.set(null);
+    this.announcement.set('');
+    this.lastAnnouncedKey = '';
   }
 
   private refresh(): Promise<void> {

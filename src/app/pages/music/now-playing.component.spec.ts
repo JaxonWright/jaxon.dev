@@ -46,8 +46,12 @@ describe('NowPlayingComponent', () => {
     expect(el.querySelector('h2')?.textContent).toBe('Now playing');
     expect(el.textContent).toContain('Apocalypse Dreams');
     expect(el.textContent).toContain('Tame Impala');
-    expect(el.textContent).toContain('playing now');
+    expect(el.textContent).not.toContain('playing now');
+    expect(el.textContent).toContain('open on spotify');
     expect(el.textContent).not.toContain('Last played');
+    const meter = el.querySelector('.eq');
+    expect(meter?.getAttribute('aria-hidden')).toBe('true');
+    expect(meter?.textContent).toContain('█');
     expect(el.querySelector('img')?.getAttribute('src')).toBe('https://i.scdn.co/image/medium');
     const link = el.querySelector('a.np') as HTMLAnchorElement;
     expect(link.href).toBe(playing.track.url);
@@ -90,5 +94,26 @@ describe('NowPlayingComponent', () => {
     expect((second.nativeElement as HTMLElement).textContent).toContain('Apocalypse Dreams');
     const live = [first, second].filter(fixture => (fixture.nativeElement as HTMLElement).querySelector('[aria-live="polite"]'));
     expect(live.length).toBe(1);
+
+    first.destroy();
+    second.detectChanges();
+    expect((second.nativeElement as HTMLElement).querySelector('[aria-live="polite"]')).not.toBeNull();
+  });
+
+  it('does not flash the previous track when the widget mounts again', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(playing)));
+    const first = await render();
+    expect(first.el.textContent).toContain('Apocalypse Dreams');
+    first.fixture.destroy();
+
+    let release: (value: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>(resolve => { release = resolve; })));
+    const again = TestBed.createComponent(NowPlayingComponent);
+    await again.whenStable();
+    expect((again.nativeElement as HTMLElement).querySelector('.now-playing')).toBeNull();
+    release(jsonResponse({ track: null }));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await again.whenStable();
+    expect((again.nativeElement as HTMLElement).querySelector('.now-playing')).toBeNull();
   });
 });
