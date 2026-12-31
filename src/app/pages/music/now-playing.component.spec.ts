@@ -87,6 +87,21 @@ describe('NowPlayingComponent', () => {
       .toBe('Last played: Feels Like We Only Go Backwards by Tame Impala, 12 minutes ago');
   });
 
+  it('does not re-announce the same last-played track when only the relative time changes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-31T16:12:00.000Z'));
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(jsonResponse(recent))));
+    const { fixture, el } = await render();
+    const live = () => el.querySelector('[aria-live="polite"]')?.textContent;
+    expect(live()).toBe('Last played: Feels Like We Only Go Backwards by Tame Impala, 12 minutes ago');
+
+    vi.setSystemTime(new Date('2026-12-31T16:14:00.000Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(el.querySelector('time')?.textContent).toBe('14 minutes ago'));
+    await fixture.whenStable();
+    expect(live()).toBe('Last played: Feels Like We Only Go Backwards by Tame Impala, 12 minutes ago');
+  });
+
   it('hides itself when the API errors or returns nothing', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ track: null })));
     const empty = await render();

@@ -20,7 +20,7 @@ export class NowPlayingComponent implements OnInit {
   readonly current = signal<NowPlayingTrack | null>(null);
   /** Kept on a region that stays in the DOM so screen readers hear track changes. */
   readonly announcement = signal('');
-  private lastAnnounced = '';
+  private lastAnnouncedKey = '';
 
   ngOnInit(): void {
     void this.refresh();
@@ -50,9 +50,9 @@ export class NowPlayingComponent implements OnInit {
 
   private show(track: NowPlayingTrack | null): void {
     this.current.set(track);
-    const next = track ? announce(track, this.playedLabel(track)) : '';
-    if (next === this.lastAnnounced) return;
-    this.lastAnnounced = next;
-    this.announcement.set(next);
+    const key = track ? `${track.nowPlaying}|${track.track}|${track.artist}|${track.playedAt ?? ''}` : '';
+    if (key === this.lastAnnouncedKey) return;
+    this.lastAnnouncedKey = key;
+    this.announcement.set(track ? announce(track, this.playedLabel(track)) : '');
   }
 }
