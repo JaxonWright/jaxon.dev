@@ -15,7 +15,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const REDIRECT_URI = 'http://127.0.0.1:8888/callback';
-export const SCOPE = 'user-read-currently-playing';
+export const SCOPE = 'user-read-currently-playing user-read-playback-state playlist-read-private';
 const PORT = 8888;
 const AUTH_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -42,11 +42,22 @@ function loadDotEnv() {
   }
 }
 
+/** Escape cmd metacharacters so `start` keeps the authorize URL's query string intact. */
+export function windowsStartArgument(url) {
+  return url.replace(/[&^|<>]/g, '^$&');
+}
+
 function openBrowser(url) {
   const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
-  const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
+  const args = process.platform === 'win32'
+    ? ['/d', '/s', '/c', 'start', '""', windowsStartArgument(url)]
+    : [url];
   try {
-    const child = spawn(command, args, { stdio: 'ignore', detached: true });
+    const child = spawn(command, args, {
+      stdio: 'ignore',
+      detached: true,
+      windowsVerbatimArguments: process.platform === 'win32',
+    });
     child.on('error', () => {});
     child.unref();
   } catch {

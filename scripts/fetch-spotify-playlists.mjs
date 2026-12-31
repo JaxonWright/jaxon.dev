@@ -24,6 +24,7 @@ const SPOTIFY_USER_ID = process.env.SPOTIFY_USER_ID || '1265176482';
 const FILE = process.env.PLAYLISTS_OUT
   ? resolve(process.env.PLAYLISTS_OUT)
   : resolve(import.meta.dirname, '..', 'src', 'app', 'services', 'playlist-data.ts');
+const SNAPSHOT = resolve(import.meta.dirname, '..', 'src', 'app', 'services', 'playlists.snapshot.json');
 /** Only make sure the file exists (tests, dev server): never refetch, never fail. Builds refresh, and keep the previous file if Spotify fails. */
 const IF_MISSING = process.argv.includes('--if-missing');
 
@@ -53,13 +54,17 @@ export function mapPlaylists(items) {
     }));
 }
 
-export async function fetchUserPlaylists(accessToken, { userId = SPOTIFY_USER_ID, fetchImpl = fetch } = {}) {
+export async function fetchUserPlaylists(accessToken, { userId = SPOTIFY_USER_ID, userToken = false, fetchImpl = fetch } = {}) {
   const allPlaylists = [];
   let offset = 0;
   const limit = 50;
+  // Personal-tier apps cannot call GET /users/{id}/playlists. A user token lists the library at /me/playlists.
+  const base = userToken
+    ? 'https://api.spotify.com/v1/me/playlists'
+    : `https://api.spotify.com/v1/users/${userId}/playlists`;
 
   for (;;) {
-    const url = `https://api.spotify.com/v1/users/${userId}/playlists?limit=${limit}&offset=${offset}`;
+    const url = `${base}?limit=${limit}&offset=${offset}`;
     let response;
     try {
       response = await fetchImpl(url, {
@@ -100,14 +105,26 @@ export async function loadPlaylists({
     refreshToken: refreshToken?.trim() || '',
     fetchImpl,
   });
-  const items = await fetchUserPlaylists(accessToken, { userId, fetchImpl });
+  const items = await fetchUserPlaylists(accessToken, {
+    userId,
+    userToken: Boolean(refreshToken?.trim()),
+    fetchImpl,
+  });
   return mapPlaylists(items);
 }
 
-function keepExistingOrEmpty(file, reason) {
-  const hadFile = existsSync(file);
-  if (!hadFile) writePlaylists([], file);
-  console.warn(`⚠ Spotify playlist fetch failed (${reason}); ${hadFile ? 'keeping the existing playlists file' : 'writing an empty list'}.`);
+function keepExistingOrSnapshot(file, reason) {
+  if (existsSync(file)) {
+    console.warn(`⚠ Spotify playlist fetch failed (${reason}); keeping the existing playlists file.`);
+    return;
+  }
+  if (existsSync(SNAPSHOT)) {
+    writePlaylists(JSON.parse(readFileSync(SNAPSHOT, 'utf8')), file);
+    console.warn(`⚠ Spotify playlist fetch failed (${reason}); using the committed playlist snapshot.`);
+    return;
+  }
+  writePlaylists([], file);
+  console.warn(`⚠ Spotify playlist fetch failed (${reason}); writing an empty list.`);
 }
 
 async function main() {
@@ -119,8 +136,8 @@ async function main() {
       '  Set them in .env or environment to fetch live playlists:\n' +
       '  SPOTIFY_CLIENT_ID=your_id SPOTIFY_CLIENT_SECRET=your_secret\n'
     );
-    // Keep a previously fetched list; otherwise write an empty one so the app still compiles.
-    if (!existsSync(FILE)) writePlaylists([]);
+    // Keep a previously fetched list; otherwise use the snapshot so the app still compiles with playlists.
+    if (!existsSync(FILE)) keepExistingOrSnapshot(FILE, 'Spotify credentials are not set');
     process.exit(0);
   }
 
@@ -132,7 +149,7 @@ async function main() {
     writePlaylists(playlists);
   } catch (err) {
     // A 401, 403, or network error must not fail the Pages build. Keep the last generated file when there is one.
-    keepExistingOrEmpty(FILE, err instanceof Error ? err.message : String(err));
+    keepExistingOrSnapshot(FILE, err instanceof Error ? err.message : String(err));
     process.exit(0);
   }
 }
@@ -141,7 +158,7 @@ const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(proc
 if (isMain) {
   main().catch(err => {
     if (IF_MISSING) {
-      keepExistingOrEmpty(FILE, err instanceof Error ? err.message : String(err));
+      keepExistingOrSnapshot(FILE, err instanceof Error ? err.message : String(err));
       process.exit(0);
     }
     console.error(err);

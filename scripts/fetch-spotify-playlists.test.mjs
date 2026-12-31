@@ -88,7 +88,7 @@ test('uses the refresh-token grant when a refresh token is set', async () => {
   assert.equal(calls.length, 2);
   assert.equal(String(calls[0].init.body), 'grant_type=refresh_token&refresh_token=refresh-token');
   assert.equal(calls[0].init.headers.Authorization, 'Basic ' + Buffer.from('client-id:client-secret').toString('base64'));
-  assert.match(calls[1].url, /^https:\/\/api\.spotify\.com\/v1\/users\/1265176482\/playlists\?/);
+  assert.match(calls[1].url, /^https:\/\/api\.spotify\.com\/v1\/me\/playlists\?/);
   assert.equal(calls[1].init.headers.Authorization, 'Bearer user-token');
   assert.equal(playlists[0].name, 'Prime Rock');
 });
@@ -111,6 +111,7 @@ test('falls back to client credentials when no refresh token is set', async () =
   });
 
   assert.equal(String(calls[0].init.body), 'grant_type=client_credentials');
+  assert.match(calls[1].url, /^https:\/\/api\.spotify\.com\/v1\/users\/1265176482\/playlists\?/);
   assert.equal(calls[1].init.headers.Authorization, 'Bearer app-token');
 });
 
@@ -132,6 +133,26 @@ test('a 403 keeps the existing playlists file and does not fail the build', () =
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(result.stderr + result.stdout, /keeping the existing playlists file/);
   assert.equal(readFileSync(file, 'utf8'), original);
+});
+
+test('a 403 with no generated file writes the committed playlist snapshot', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'playlists-'));
+  const file = join(dir, 'playlist-data.ts');
+
+  const result = runWithMock(file, `
+    globalThis.fetch = async (url) => {
+      if (String(url).includes('/api/token')) {
+        return new Response(JSON.stringify({ access_token: 'user-token' }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: { status: 403, message: 'Forbidden' } }), { status: 403 });
+    };
+  `);
+
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stderr + result.stdout, /using the committed playlist snapshot/);
+  const written = readFileSync(file, 'utf8');
+  assert.match(written, /prime electronic shiznap/);
+  assert.equal(written.includes('SPOTIFY_PLAYLISTS: SpotifyPlaylist[] = []'), false);
 });
 
 test('a network error keeps the existing playlists file and does not fail the build', () => {
