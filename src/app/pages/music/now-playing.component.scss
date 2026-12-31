@@ -29,7 +29,7 @@ img { object-fit: cover; filter: grayscale(1) contrast(1.2); image-rendering: pi
   gap: 3px;
   height: 42px;
 }
-.bar { display: flex; flex-direction: column-reverse; gap: 2px; }
+.bar { display: flex; flex-direction: column; gap: 2px; }
 .bar i {
   display: block;
   width: 6px;

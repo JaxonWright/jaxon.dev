@@ -16,6 +16,7 @@ export class NowPlayingPoll {
   private inflight: Promise<void> | null = null;
   private lastAnnouncedKey = '';
   private owners: object[] = [];
+  private generation = 0;
   private readonly onVis = () => { if (document.visibilityState === 'visible') void this.refresh(); };
 
   claimAnnouncement(owner: object): void {
@@ -54,6 +55,8 @@ export class NowPlayingPoll {
     this.timer = null;
     document.removeEventListener('visibilitychange', this.onVis);
     // Drop the last track so a later visit does not flash a song that may have stopped.
+    this.generation++;
+    this.inflight = null;
     this.current.set(null);
     this.announcement.set('');
     this.lastAnnouncedKey = '';
@@ -61,16 +64,21 @@ export class NowPlayingPoll {
 
   private refresh(): Promise<void> {
     if (this.inflight) return this.inflight;
-    this.inflight = this.load().finally(() => { this.inflight = null; });
-    return this.inflight;
+    const pending = this.load();
+    this.inflight = pending;
+    void pending.finally(() => { if (this.inflight === pending) this.inflight = null; });
+    return pending;
   }
 
   private async load(): Promise<void> {
+    const generation = this.generation;
     try {
       const res = await fetch('/api/now-playing', { headers: { Accept: 'application/json' } });
+      if (generation !== this.generation || this.listeners === 0) return;
       if (!res.ok) { this.show(null); return; }
       this.show(parseNowPlaying(await res.json()));
     } catch {
+      if (generation !== this.generation || this.listeners === 0) return;
       this.show(null);
     }
   }

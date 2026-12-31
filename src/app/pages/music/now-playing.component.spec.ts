@@ -119,4 +119,26 @@ describe('NowPlayingComponent', () => {
     await again.whenStable();
     expect((again.nativeElement as HTMLElement).querySelector('.now-playing')).toBeNull();
   });
+
+  it('ignores a now-playing response that arrives after the widget has unmounted', async () => {
+    let releaseFirst: (value: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>(resolve => { releaseFirst = resolve; })));
+    const first = TestBed.createComponent(NowPlayingComponent);
+    await first.whenStable();
+    first.destroy();
+
+    releaseFirst(jsonResponse(playing));
+    await Promise.resolve();
+    await first.whenStable();
+
+    let releaseSecond: (value: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>(resolve => { releaseSecond = resolve; })));
+    const again = TestBed.createComponent(NowPlayingComponent);
+    await again.whenStable();
+    expect((again.nativeElement as HTMLElement).querySelector('.now-playing')).toBeNull();
+    releaseSecond(jsonResponse({ track: null }));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await again.whenStable();
+    expect((again.nativeElement as HTMLElement).textContent).not.toContain('Apocalypse Dreams');
+  });
 });

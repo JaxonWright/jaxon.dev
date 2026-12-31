@@ -35,7 +35,7 @@ export class NowPlayingComponent implements OnInit {
   readonly meter = signal(STATIC_LEVELS.map(cellsFor));
   private levels = [...STATIC_LEVELS];
   private raf = 0;
-  private readonly reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private readonly motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   constructor() {
     effect(() => {
@@ -52,17 +52,28 @@ export class NowPlayingComponent implements OnInit {
       else if (this.current()) this.startMeter();
     };
     document.addEventListener('visibilitychange', onVis);
+    const onMotion = () => {
+      if (this.motionQuery?.matches) {
+        this.stopMeter();
+        this.levels = [...STATIC_LEVELS];
+        this.meter.set(STATIC_LEVELS.map(cellsFor));
+      } else if (this.current()) {
+        this.startMeter();
+      }
+    };
+    this.motionQuery?.addEventListener('change', onMotion);
     this.destroyRef.onDestroy(() => {
       this.stopMeter();
       document.removeEventListener('visibilitychange', onVis);
+      this.motionQuery?.removeEventListener('change', onMotion);
       this.poll.disconnect();
       this.poll.releaseAnnouncement(this.owner);
     });
   }
 
   private startMeter(): void {
-    if (this.reduceMotion || this.raf || document.visibilityState === 'hidden') {
-      if (this.reduceMotion) this.meter.set(STATIC_LEVELS.map(cellsFor));
+    if (this.motionQuery?.matches || this.raf || document.visibilityState === 'hidden') {
+      if (this.motionQuery?.matches) this.meter.set(STATIC_LEVELS.map(cellsFor));
       return;
     }
     const tick = (now: number) => {
