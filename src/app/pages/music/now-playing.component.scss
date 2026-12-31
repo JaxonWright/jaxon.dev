@@ -6,9 +6,16 @@
 .now-playing { margin: 10px 0 16px; }
 :host-context(app-home) h2 { margin-top: 12px; }
 .now-playing.with-art { align-items: flex-start; }
+/* Home sections end at the logo plus the 90ch paragraph measure. Keep the meter on that edge. */
+:host-context(app-home) .now-playing.with-art {
+  box-sizing: border-box;
+  width: calc(1px + 1.5ch + 66px + 2ch + 90ch);
+  max-width: 100%;
+}
 .now-playing img.art, .now-playing .art-fallback { width: 72px; height: 72px; object-fit: cover; filter: grayscale(1) contrast(1.2); image-rendering: pixelated; }
 .now-playing h3 { margin: 0 0 4px; }
 .now-playing h3 a { color: var(--t-primary); text-decoration: none; text-transform: uppercase; }
+.now-playing h3 a:hover, .now-playing h3 a:focus-visible { color: var(--t-bg); }
 .now-playing .eq { margin-left: auto; }
 .np {
   display: flex; gap: 12px; align-items: center; padding: 6px;
