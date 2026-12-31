@@ -3,6 +3,7 @@ import { Title } from '@angular/platform-browser';
 import { NgTemplateOutlet } from '@angular/common';
 import { SPOTIFY_PLAYLISTS } from '@services/playlist-data';
 import { SpotifyPlaylist } from '@services/playlist';
+import { NowPlayingComponent } from './now-playing.component';
 
 export interface PlaylistGroups { prime: SpotifyPlaylist[]; goated: SpotifyPlaylist[]; other: SpotifyPlaylist[]; }
 
@@ -22,7 +23,7 @@ export function groupPlaylists(all: SpotifyPlaylist[]): PlaylistGroups {
 
 @Component({
   selector: 'app-music',
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, NowPlayingComponent],
   templateUrl: './music.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './music.component.scss',

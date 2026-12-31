@@ -1,0 +1,28 @@
+@if (current(); as track) {
+  <section class="now-playing" aria-labelledby="now-playing-heading" aria-live="polite">
+    <h2 id="now-playing-heading">{{ track.nowPlaying ? 'Now playing' : 'Last played' }}</h2>
+    <a class="np" [href]="track.url || 'https://www.last.fm'" target="_blank" rel="noopener noreferrer"
+       [attr.aria-label]="(track.nowPlaying ? 'Now playing: ' : 'Last played: ') + track.track + ' by ' + track.artist + ' on Last.fm'">
+      @if (track.imageUrl) {
+        <img [src]="track.imageUrl" alt="" width="72" height="72">
+      } @else {
+        <span class="art-fallback" aria-hidden="true">♪</span>
+      }
+      <span class="meta">
+        <span class="name">{{ track.track }}</span>
+        <span class="muted">{{ track.artist }}@if (track.album) { · {{ track.album }} }</span>
+        <span class="status">
+          @if (track.nowPlaying) {
+            <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+            scrobbling now
+          } @else if (playedLabel(track); as when) {
+            <time [attr.datetime]="track.playedAt">{{ when }}</time>
+          } @else {
+            last played
+          }
+          · open on last.fm ↗
+        </span>
+      </span>
+    </a>
+  </section>
+}

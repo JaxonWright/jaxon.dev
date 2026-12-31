@@ -32,6 +32,7 @@ Run `npm install`, then `npm start` to serve locally. `npm test` runs the unit t
 `npm run build` fetches two data files before building. `npm start` and `npm test` only create them if they are missing.
 - `scripts/fetch-spotify-playlists.mjs` writes the playlists. It needs `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, from the environment or a `.env` file.
 - `scripts/fetch-contributions.mjs` writes the open source contributions from the GitHub API. `GITHUB_TOKEN` is optional and raises the rate limit. If the fetch fails, it falls back to a committed snapshot.
+- The playlists page shows a live Last.fm now-playing widget. Cloudflare Pages Functions read `LASTFM_API_KEY` and `LASTFM_USERNAME` at request time (`functions/api/now-playing.ts`). The key never ships in the client bundle.
 
 ### Generated assets
 These are committed, so rerun them only when their source changes.
