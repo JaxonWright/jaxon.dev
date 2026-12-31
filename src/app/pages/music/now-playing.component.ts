@@ -68,7 +68,8 @@ export class NowPlayingComponent implements OnInit {
       this.raf = 0;
       if (!this.current() || document.visibilityState === 'hidden') return;
       const frame = this.sim!.step(now);
-      this.meter.set(frame.levels.map((level, i) => cellsFor(level, frame.peaks[i])));
+      // Each column is drawn from its own band level and peak, never from a neighbor.
+      this.meter.set(frame.levels.map((level, bar) => cellsFor(level, frame.peaks[bar])));
       this.raf = requestAnimationFrame(tick);
     };
     this.raf = requestAnimationFrame(tick);

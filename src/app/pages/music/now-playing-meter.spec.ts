@@ -1,4 +1,4 @@
-import { followEnvelope, MeterSim, mulberry32, BAR_COUNT, LEVEL_COUNT } from './now-playing-meter';
+import { cellsFor, followEnvelope, MeterSim, mulberry32, BAR_COUNT, LEVEL_COUNT } from './now-playing-meter';
 
 function run(sim: MeterSim, durationMs: number, stepMs = 16, start = 1000) {
   const frames = [];
@@ -22,6 +22,19 @@ function correlation(a: number[], b: number[]): number {
   const den = Math.sqrt(denA * denB);
   return den === 0 ? 1 : num / den;
 }
+
+describe('cellsFor', () => {
+  it('lights one column from its own level and leaves a detached peak square', () => {
+    const cells = cellsFor(2, 4.6);
+    const fromBottom = [...cells].reverse();
+    expect(fromBottom[0]).toBeGreaterThan(0.9);
+    expect(fromBottom[1]).toBeGreaterThan(0.9);
+    expect(fromBottom[2]).toBeLessThan(0.2);
+    expect(fromBottom[3]).toBeLessThan(0.2);
+    expect(fromBottom[4]).toBe(1);
+    expect(fromBottom[5]).toBeLessThan(0.2);
+  });
+});
 
 describe('MeterSim', () => {
   it('replays the same motion from a seed and diverges across seeds', () => {

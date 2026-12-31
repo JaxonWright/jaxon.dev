@@ -42,14 +42,17 @@ export function mulberry32(seed: number): Rng {
   };
 }
 
+const DIM_CELL = 0.07;
+
 export function cellsFor(level: number, peak = 0): number[] {
   const peakCell = Math.min(LEVEL_COUNT - 1, Math.max(0, Math.ceil(peak) - 1));
-  const showPeak = peak > level + 0.22;
+  const showPeak = peak > level + 0.35;
   return Array.from({ length: LEVEL_COUNT }, (_, row) => {
     const fromBottom = LEVEL_COUNT - 1 - row;
     const lit = Math.min(1, Math.max(0, level - fromBottom));
-    const hold = showPeak && fromBottom === peakCell ? 0.92 : 0;
-    return 0.16 + Math.max(lit, hold) * 0.84;
+    if (showPeak && fromBottom === peakCell) return 1;
+    if (lit <= 0) return DIM_CELL;
+    return DIM_CELL + lit * (1 - DIM_CELL);
   });
 }
 
@@ -183,8 +186,8 @@ export class MeterSim {
         bar.target = clamp(bar.thump, 0.5, LEVEL_COUNT);
         bar.thump = 0;
       } else if (bar.thump === 0) {
-        const floor = (index === 0 ? 0.55 : 0.85) + this.energy * 0.45;
-        bar.target = Math.max(floor, bar.target - (index === 0 ? 7.5 : 5.2) * dt);
+        const floor = (index === 0 ? 0.28 : 0.42) + this.energy * 0.22;
+        bar.target = Math.max(floor, bar.target - (index === 0 ? 9.5 : 7.2) * dt);
       }
     } else if (bar.band === 'mid') {
       if (now >= bar.nextWanderAt) {

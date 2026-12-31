@@ -35,11 +35,7 @@ img { object-fit: cover; filter: grayscale(1) contrast(1.2); image-rendering: pi
   width: 6px;
   height: 6px;
   background: var(--t-secondary);
-  opacity: 0.16;
-  transition: opacity 160ms ease;
-}
-@media (prefers-reduced-motion: reduce) {
-  .bar i { transition: none; }
+  opacity: 0.07;
 }
 @media (max-width: 640px) {
   img, .art-fallback { width: 56px; height: 56px; }
