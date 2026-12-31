@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
-import { NowPlayingTrack, parseNowPlaying } from '@services/now-playing';
+import { NowPlayingPoll } from '@services/now-playing-poll';
 
-const POLL_MS = 30_000;
+let nextHeading = 0;
 
 @Component({
   selector: 'app-now-playing',
@@ -10,38 +10,21 @@ const POLL_MS = 30_000;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NowPlayingComponent implements OnInit {
+  private readonly poll = inject(NowPlayingPoll);
   private readonly destroyRef = inject(DestroyRef);
-  readonly current = signal<NowPlayingTrack | null>(null);
+  private readonly owner = {};
+  readonly current = this.poll.current;
   /** Kept on a region that stays in the DOM so screen readers hear track changes. */
-  readonly announcement = signal('');
-  private lastAnnouncedKey = '';
+  readonly announcement = this.poll.announcement;
+  readonly headingId = `now-playing-heading-${++nextHeading}`;
+  readonly announceLive = signal(false);
 
   ngOnInit(): void {
-    void this.refresh();
-    const timer = setInterval(() => void this.refresh(), POLL_MS);
-    const onVis = () => { if (document.visibilityState === 'visible') void this.refresh(); };
-    document.addEventListener('visibilitychange', onVis);
+    this.announceLive.set(this.poll.claimAnnouncement(this.owner));
+    this.poll.connect();
     this.destroyRef.onDestroy(() => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVis);
+      this.poll.disconnect();
+      this.poll.releaseAnnouncement(this.owner);
     });
-  }
-
-  private async refresh(): Promise<void> {
-    try {
-      const res = await fetch('/api/now-playing', { headers: { Accept: 'application/json' } });
-      if (!res.ok) { this.show(null); return; }
-      this.show(parseNowPlaying(await res.json()));
-    } catch {
-      this.show(null);
-    }
-  }
-
-  private show(track: NowPlayingTrack | null): void {
-    this.current.set(track);
-    const key = track ? `${track.track}|${track.artist}` : '';
-    if (key === this.lastAnnouncedKey) return;
-    this.lastAnnouncedKey = key;
-    this.announcement.set(track ? `Now playing: ${track.track} by ${track.artist}` : '');
   }
 }

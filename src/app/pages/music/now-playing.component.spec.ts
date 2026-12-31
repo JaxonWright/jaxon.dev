@@ -74,4 +74,21 @@ describe('NowPlayingComponent', () => {
     expect(failed.el.querySelector('.now-playing')).toBeNull();
     expect(failed.el.querySelector('[aria-live="polite"]')?.textContent?.trim()).toBe('');
   });
+
+  it('shares one fetch when two widgets are on screen', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(playing));
+    vi.stubGlobal('fetch', fetchMock);
+    const first = TestBed.createComponent(NowPlayingComponent);
+    const second = TestBed.createComponent(NowPlayingComponent);
+    await first.whenStable();
+    await second.whenStable();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await first.whenStable();
+    await second.whenStable();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((first.nativeElement as HTMLElement).textContent).toContain('Apocalypse Dreams');
+    expect((second.nativeElement as HTMLElement).textContent).toContain('Apocalypse Dreams');
+    const live = [first, second].filter(fixture => (fixture.nativeElement as HTMLElement).querySelector('[aria-live="polite"]'));
+    expect(live.length).toBe(1);
+  });
 });

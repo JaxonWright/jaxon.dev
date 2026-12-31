@@ -11,8 +11,25 @@ async function renderOn(date: Date): Promise<string> {
   return (fixture.nativeElement as HTMLElement).textContent!;
 }
 
+const playing = {
+  track: {
+    nowPlaying: true,
+    track: 'Apocalypse Dreams',
+    artist: 'Tame Impala',
+    album: 'Lonerism',
+    imageUrl: 'https://i.scdn.co/image/medium',
+    url: 'https://open.spotify.com/track/abc123',
+  },
+};
+
 describe('HomeComponent', () => {
-  afterEach(() => vi.useRealTimers());
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ track: null }), { status: 200 })));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
 
   it('counts age and tenure in whole years, turning over on the day', async () => {
     const before = await renderOn(new Date(2026, 1, 24, 23, 59));
@@ -48,5 +65,26 @@ describe('HomeComponent', () => {
     await new Promise(r => setTimeout(r));
     expect(click.defaultPrevented).toBe(true);
     expect(TestBed.inject(Router).url).toBe('/projects');
+  });
+
+  it('shows the now-playing widget directly below the bio', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(playing), { status: 200 })));
+    await renderOn(new Date(2026, 0, 1));
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Apocalypse Dreams'));
+    const page = document.querySelector('article.t-page')!;
+    const bio = page.querySelector('.with-art')!;
+    const widget = page.querySelector('app-now-playing .now-playing');
+    const experience = [...page.querySelectorAll('h2')].find(h => h.textContent === 'Experience')!;
+    expect(widget).not.toBeNull();
+    expect(bio.compareDocumentPosition(widget!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(widget!.compareDocumentPosition(experience) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(widget!.textContent).toContain('Tame Impala');
+  });
+
+  it('hides the now-playing widget when nothing is playing, without leaving the card', async () => {
+    await renderOn(new Date(2026, 0, 1));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(document.querySelector('app-now-playing .now-playing')).toBeNull();
+    expect(document.body.textContent).toContain('Experience');
   });
 });

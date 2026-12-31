@@ -1,7 +1,9 @@
-<p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
+@if (announceLive()) {
+  <p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
+}
 @if (current(); as track) {
-  <section class="now-playing" aria-labelledby="now-playing-heading">
-    <h2 id="now-playing-heading">Now playing</h2>
+  <section class="now-playing" [attr.aria-labelledby]="headingId">
+    <h2 [id]="headingId">Now playing</h2>
     <a class="np" [href]="track.url || 'https://open.spotify.com'" target="_blank" rel="noopener noreferrer"
        [attr.aria-label]="'Now playing: ' + track.track + ' by ' + track.artist + ' on Spotify'">
       @if (track.imageUrl) {
