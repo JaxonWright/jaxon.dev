@@ -14,58 +14,32 @@ export interface NowPlayingResponse {
 }
 
 export interface LastfmEnv {
-  LASTFM_API_KEY?: string;
   LASTFM_USERNAME?: string;
 }
 
-const LASTFM_ENDPOINT = 'https://ws.audioscrobbler.com/2.0/';
+export const DEFAULT_LASTFM_USERNAME = 'jxnw';
 const CACHE_SECONDS = 30;
-const IMAGE_SIZES = ['extralarge', 'large', 'medium', 'small'];
+const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-type Json = Record<string, unknown>;
-
-function asRecord(value: unknown): Json | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Json : null;
+function decodeEntities(value: string): string {
+  return value
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)));
 }
 
-function textOf(value: unknown): string {
-  if (typeof value === 'string') return value.trim();
-  const rec = asRecord(value);
-  if (!rec) return '';
-  if (typeof rec['#text'] === 'string') return rec['#text'].trim();
-  if (typeof rec['name'] === 'string') return rec['name'].trim();
-  return '';
+function stripTags(value: string): string {
+  return decodeEntities(value.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 }
 
-function tracksOf(payload: unknown): Json[] {
-  const root = asRecord(payload);
-  const recent = asRecord(root?.recenttracks);
-  const track = recent?.track;
-  if (Array.isArray(track)) return track.map(asRecord).filter((t): t is Json => t !== null);
-  const single = asRecord(track);
-  return single ? [single] : [];
-}
-
-function isNowPlaying(track: Json): boolean {
-  const attr = asRecord(track['@attr']);
-  return attr?.nowplaying === 'true' || attr?.nowplaying === true;
-}
-
-function imageUrlOf(track: Json): string | null {
-  const images = track.image;
-  if (!Array.isArray(images)) return null;
-  const bySize = new Map<string, string>();
-  for (const entry of images) {
-    const rec = asRecord(entry);
-    const size = typeof rec?.size === 'string' ? rec.size : '';
-    const url = typeof rec?.['#text'] === 'string' ? rec['#text'].trim() : '';
-    if (size && url) bySize.set(size, url);
-  }
-  for (const size of IMAGE_SIZES) {
-    const url = bySize.get(size);
-    if (url) return httpsUrl(url);
-  }
-  return null;
+function attr(tag: string, name: string): string {
+  const match = tag.match(new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, 'i'));
+  return decodeEntities((match?.[2] ?? match?.[3] ?? '').trim());
 }
 
 function httpsUrl(value: string): string | null {
@@ -74,46 +48,76 @@ function httpsUrl(value: string): string | null {
   if (trimmed.startsWith('https://')) return trimmed;
   if (trimmed.startsWith('http://')) return `https://${trimmed.slice('http://'.length)}`;
   if (trimmed.startsWith('//')) return `https:${trimmed}`;
-  if (trimmed.startsWith('www.last.fm/') || trimmed.startsWith('last.fm/')) return `https://${trimmed}`;
+  if (trimmed.startsWith('/')) return `https://www.last.fm${trimmed}`;
   return null;
 }
 
-function playedAtOf(track: Json): string | null {
-  const date = asRecord(track.date);
-  const uts = date?.uts;
-  const seconds = typeof uts === 'string' || typeof uts === 'number' ? Number(uts) : NaN;
-  if (!Number.isFinite(seconds) || seconds <= 0) return null;
-  return new Date(seconds * 1000).toISOString();
+function largerArt(url: string): string {
+  return url.replace(/\/i\/u\/(?:\d+s|\d+x\d+)\//, '/i/u/300x300/');
 }
 
-/** Map a Last.fm user.getrecenttracks payload to the widget JSON. */
-export function mapRecentTracks(payload: unknown): NowPlayingResponse {
-  const root = asRecord(payload);
-  if (!root || root.error != null) return { track: null };
+/** First recent-tracks row Last.fm marks as currently scrobbling. */
+export function findNowPlayingRow(html: string): string | null {
+  const open = /<tr\b([^>]*)>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = open.exec(html))) {
+    if (!/\bchartlist-row--now-scrobbling\b/.test(match[1])) continue;
+    const end = html.indexOf('</tr>', match.index);
+    if (end < 0) return null;
+    return html.slice(match.index, end + 5);
+  }
+  return null;
+}
 
-  const tracks = tracksOf(payload);
-  const chosen = tracks.find(isNowPlaying) ?? tracks[0];
-  if (!chosen) return { track: null };
+function cellHtml(row: string, className: string): string {
+  const re = new RegExp(`<td\\b[^>]*\\b${className}\\b[^>]*>([\\s\\S]*?)<\\/td>`, 'i');
+  return row.match(re)?.[1] ?? '';
+}
 
-  const name = textOf(chosen.name);
-  const artist = textOf(chosen.artist);
-  if (!name || !artist) return { track: null };
+function firstAnchor(html: string): { href: string; title: string; text: string } | null {
+  const match = html.match(/<a\b([^>]*)>([\s\S]*?)<\/a>/i);
+  if (!match) return null;
+  return { href: attr(match[1], 'href'), title: attr(match[1], 'title'), text: stripTags(match[2]) };
+}
 
-  const nowPlaying = isNowPlaying(chosen);
-  const album = textOf(chosen.album) || null;
-  const url = typeof chosen.url === 'string' ? httpsUrl(chosen.url) : null;
+/** Parse a Last.fm profile or recent-tracks partial. Returns null track unless a now-scrobbling row is present. */
+export function parseNowPlayingHtml(html: unknown): NowPlayingResponse {
+  try {
+    if (typeof html !== 'string' || !html.includes('chartlist-row--now-scrobbling')) return { track: null };
+    const row = findNowPlayingRow(html);
+    if (!row) return { track: null };
 
-  return {
-    track: {
-      nowPlaying,
-      track: name,
-      artist,
-      album,
-      imageUrl: imageUrlOf(chosen),
-      url,
-      playedAt: nowPlaying ? null : playedAtOf(chosen),
-    },
-  };
+    const nameCell = cellHtml(row, 'chartlist-name');
+    const artistCell = cellHtml(row, 'chartlist-artist');
+    const imageCell = cellHtml(row, 'chartlist-image');
+    const nameLink = firstAnchor(nameCell);
+    const artistLink = firstAnchor(artistCell);
+    const playTag = row.match(/<a\b[^>]*\bchartlist-play-button\b[^>]*>/i)?.[0] ?? '';
+
+    const track = nameLink?.title || nameLink?.text || attr(playTag, 'data-track-name');
+    const artist = artistLink?.title || artistLink?.text || attr(playTag, 'data-artist-name');
+    if (!track || !artist) return { track: null };
+
+    const imgTag = imageCell.match(/<img\b[^>]*>/i)?.[0] ?? '';
+    const imageUrl = httpsUrl(largerArt(attr(imgTag, 'src')));
+    const album = attr(imgTag, 'alt') || null;
+    const trackPath = attr(playTag, 'data-track-url') || nameLink?.href || '';
+    const url = httpsUrl(trackPath.startsWith('/music/') ? trackPath : (nameLink?.href || ''));
+
+    return {
+      track: {
+        nowPlaying: true,
+        track,
+        artist,
+        album,
+        imageUrl,
+        url,
+        playedAt: null,
+      },
+    };
+  } catch {
+    return { track: null };
+  }
 }
 
 export function jsonResponse(body: NowPlayingResponse, status = 200): Response {
@@ -126,27 +130,29 @@ export function jsonResponse(body: NowPlayingResponse, status = 200): Response {
   });
 }
 
+export function lastfmUsername(env: LastfmEnv): string {
+  return env.LASTFM_USERNAME?.trim() || DEFAULT_LASTFM_USERNAME;
+}
+
 export async function loadNowPlaying(
   env: LastfmEnv,
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
-  const key = env.LASTFM_API_KEY?.trim();
-  const user = env.LASTFM_USERNAME?.trim();
-  if (!key || !user) return jsonResponse({ track: null });
-
-  const url = new URL(LASTFM_ENDPOINT);
-  url.searchParams.set('method', 'user.getrecenttracks');
-  url.searchParams.set('user', user);
-  url.searchParams.set('api_key', key);
-  url.searchParams.set('format', 'json');
-  url.searchParams.set('limit', '1');
+  const user = lastfmUsername(env);
+  const url = `https://www.last.fm/user/${encodeURIComponent(user)}`;
 
   try {
     const res = await fetchImpl(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'jaxon.dev now-playing' },
+      headers: {
+        Accept: 'text/html,application/xhtml+xml',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'User-Agent': USER_AGENT,
+      },
     });
-    const payload = await res.json().catch(() => null);
-    return jsonResponse(mapRecentTracks(payload));
+    if (!res.ok) return jsonResponse({ track: null });
+    const html = await res.text();
+    if (/Rate Limited|Your request was blocked/i.test(html)) return jsonResponse({ track: null });
+    return jsonResponse(parseNowPlayingHtml(html));
   } catch {
     return jsonResponse({ track: null });
   }

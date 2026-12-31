@@ -1,13 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
-import { formatPlayedAt, NowPlayingTrack, parseNowPlaying } from '@services/now-playing';
+import { NowPlayingTrack, parseNowPlaying } from '@services/now-playing';
 
 const POLL_MS = 30_000;
-
-function announce(track: NowPlayingTrack, when: string): string {
-  const status = track.nowPlaying ? 'Now playing' : 'Last played';
-  const played = !track.nowPlaying && when ? `, ${when}` : '';
-  return `${status}: ${track.track} by ${track.artist}${played}`;
-}
 
 @Component({
   selector: 'app-now-playing',
@@ -33,11 +27,6 @@ export class NowPlayingComponent implements OnInit {
     });
   }
 
-  playedLabel(track: NowPlayingTrack): string {
-    if (!track.playedAt) return '';
-    return formatPlayedAt(track.playedAt);
-  }
-
   private async refresh(): Promise<void> {
     try {
       const res = await fetch('/api/now-playing', { headers: { Accept: 'application/json' } });
@@ -50,9 +39,9 @@ export class NowPlayingComponent implements OnInit {
 
   private show(track: NowPlayingTrack | null): void {
     this.current.set(track);
-    const key = track ? `${track.nowPlaying}|${track.track}|${track.artist}|${track.playedAt ?? ''}` : '';
+    const key = track ? `${track.track}|${track.artist}` : '';
     if (key === this.lastAnnouncedKey) return;
     this.lastAnnouncedKey = key;
-    this.announcement.set(track ? announce(track, this.playedLabel(track)) : '');
+    this.announcement.set(track ? `Now playing: ${track.track} by ${track.artist}` : '');
   }
 }
