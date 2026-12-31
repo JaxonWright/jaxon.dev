@@ -120,6 +120,21 @@ describe('NowPlayingComponent', () => {
     expect((again.nativeElement as HTMLElement).querySelector('.now-playing')).toBeNull();
   });
 
+  it('keeps a static meter frame when the visitor prefers reduced motion', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(playing)));
+    const { el } = await render();
+    const opacities = [...el.querySelectorAll('.bar i')].map(cell => (cell as HTMLElement).style.opacity);
+    expect(opacities).toHaveLength(42);
+    expect(new Set(opacities).size).toBeGreaterThan(1);
+    await new Promise(resolve => setTimeout(resolve, 40));
+    expect([...el.querySelectorAll('.bar i')].map(cell => (cell as HTMLElement).style.opacity)).toEqual(opacities);
+  });
+
   it('ignores a now-playing response that arrives after the widget has unmounted', async () => {
     let releaseFirst: (value: Response) => void = () => {};
     vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise<Response>(resolve => { releaseFirst = resolve; })));
