@@ -44,7 +44,8 @@ function loadDotEnv() {
 
 /** Escape cmd metacharacters so `start` keeps the authorize URL's query string intact. */
 export function windowsStartArgument(url) {
-  return url.replace(/[&^|<>]/g, '^$&');
+  // Percent signs first: cmd treats `%name%` as a variable, and the authorize URL is percent-encoded.
+  return url.replace(/%/g, '%%').replace(/[&^|<>]/g, '^$&');
 }
 
 function openBrowser(url) {

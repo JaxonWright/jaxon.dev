@@ -24,3 +24,11 @@ test('escapes authorize URL ampersands before Windows start opens the browser', 
   assert.match(escaped, /\^&scope=/);
   assert.match(escaped, /\^&state=state-value/);
 });
+
+test('doubles percent signs so Windows cmd does not expand the authorize URL', () => {
+  const url = authorizeUrl('client-id', 'state-value');
+  assert.match(url, /redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A8888%2Fcallback/);
+  const escaped = windowsStartArgument(url);
+  assert.equal(escaped.replace(/%%/g, '').includes('%'), false);
+  assert.match(escaped, /redirect_uri=http%%3A%%2F%%2F127\.0\.0\.1%%3A8888%%2Fcallback/);
+});
