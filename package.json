@@ -10,6 +10,7 @@
     "data": "node scripts/fetch-spotify-playlists.mjs && node scripts/fetch-contributions.mjs",
     "data:ensure": "node scripts/fetch-spotify-playlists.mjs --if-missing && node scripts/fetch-contributions.mjs --if-missing",
     "fetch:playlists": "node scripts/fetch-spotify-playlists.mjs",
+    "spotify:auth": "node scripts/spotify-auth.mjs",
     "fetch:contributions": "node scripts/fetch-contributions.mjs",
     "pretest": "npm run data:ensure",
     "test": "ng test",

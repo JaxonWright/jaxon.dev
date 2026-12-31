@@ -20,7 +20,10 @@ describe('groupPlaylists', () => {
 });
 
 describe('MusicComponent', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('renders each group, or says none are loaded', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ track: null }), { status: 200 })));
     const fixture = TestBed.createComponent(MusicComponent);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;

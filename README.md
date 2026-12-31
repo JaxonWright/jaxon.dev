@@ -30,8 +30,9 @@ Run `npm install`, then `npm start` to serve locally. `npm test` runs the unit t
 
 ### Data
 `npm run build` fetches two data files before building. `npm start` and `npm test` only create them if they are missing.
-- `scripts/fetch-spotify-playlists.mjs` writes the playlists. It needs `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, from the environment or a `.env` file.
+- `scripts/fetch-spotify-playlists.mjs` writes the playlists. It needs `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, from the environment or a `.env` file. When `SPOTIFY_REFRESH_TOKEN` is set, it refreshes a user token and reads `GET /v1/me/playlists`, because the current Spotify app rejects `GET /v1/users/{id}/playlists`. That user token needs the `playlist-read-private` scope. Without a refresh token it falls back to client credentials. If Spotify returns 401, 403, or a network error, the build keeps the existing generated playlists file, or the committed `playlists.snapshot.json` when that file is missing.
 - `scripts/fetch-contributions.mjs` writes the open source contributions from the GitHub API. `GITHUB_TOKEN` is optional and raises the rate limit. If the fetch fails, it falls back to a committed snapshot.
+- The home page, directly below the bio, and the playlists page show a live Spotify now-playing widget. A Cloudflare Pages Function (`functions/api/now-playing.ts`) refreshes a user token and reads `GET /v1/me/player/currently-playing`. The widget appears only while a track is playing. `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` are the same credentials used for playlists. The Function and the playlist build both use `SPOTIFY_REFRESH_TOKEN`, obtained once with `npm run spotify:auth` after adding the redirect URI `http://127.0.0.1:8888/callback` to the Spotify app. The helper asks for `user-read-currently-playing`, `user-read-playback-state`, and `playlist-read-private`. Spotify requires that loopback IP; `localhost` is rejected.
 
 ### Generated assets
 These are committed, so rerun them only when their source changes.
