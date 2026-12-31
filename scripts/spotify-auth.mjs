@@ -42,22 +42,19 @@ function loadDotEnv() {
   }
 }
 
-/** Escape cmd metacharacters so `start` keeps the authorize URL's query string intact. */
-export function windowsStartArgument(url) {
-  // Percent signs first: cmd treats `%name%` as a variable, and the authorize URL is percent-encoded.
-  return url.replace(/%/g, '%%').replace(/[&^|<>]/g, '^$&');
+/** Open the system browser without sending the authorize URL through cmd. */
+export function browserLaunch(platform, url) {
+  if (platform === 'win32') return { command: 'rundll32', args: ['url.dll,FileProtocolHandler', url] };
+  if (platform === 'darwin') return { command: 'open', args: [url] };
+  return { command: 'xdg-open', args: [url] };
 }
 
 function openBrowser(url) {
-  const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
-  const args = process.platform === 'win32'
-    ? ['/d', '/s', '/c', 'start', '""', windowsStartArgument(url)]
-    : [url];
+  const { command, args } = browserLaunch(process.platform, url);
   try {
     const child = spawn(command, args, {
       stdio: 'ignore',
       detached: true,
-      windowsVerbatimArguments: process.platform === 'win32',
     });
     child.on('error', () => {});
     child.unref();
