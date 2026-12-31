@@ -217,6 +217,53 @@ describe('AppComponent', () => {
     }
   });
 
+  describe('prompt auto-focus', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    const usePointer = (pointer: 'coarse' | 'fine') =>
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === `(pointer: ${pointer})` }));
+    const settle = () => new Promise(r => setTimeout(r, 10));
+    const actions: [string, (f: ComponentFixture<AppComponent>) => unknown][] = [
+      ['a footer page button', f => el(f).querySelector<HTMLButtonElement>('.quick button')!.click()],
+      ['a submitted command', f => enter(f, 'echo hi')],
+      ['a click on the terminal area', f => el(f).querySelector<HTMLElement>('.banner')!.click()],
+      ['a printable key pressed elsewhere', f => key(f, document.body, { key: 'a' })],
+    ];
+
+    for (const pointer of ['coarse', 'fine'] as const) {
+      const focuses = pointer === 'fine';
+
+      it(`${focuses ? 'focuses' : 'leaves'} the prompt after boot with a ${pointer} pointer`, async () => {
+        usePointer(pointer);
+        const f = await render(false);
+        await key(f, document.body, { key: 'x' });
+        await settle();
+        expect(document.activeElement === input(f)).toBe(focuses);
+      });
+
+      for (const [name, act] of actions) {
+        it(`${focuses ? 'focuses' : 'leaves'} the prompt after ${name} with a ${pointer} pointer`, async () => {
+          usePointer(pointer);
+          const f = await render();
+          await settle();
+          input(f).blur();
+          await act(f);
+          await settle();
+          expect(document.activeElement === input(f)).toBe(focuses);
+        });
+      }
+    }
+
+    it('keeps a prompt the visitor focused themselves focused on a coarse pointer', async () => {
+      usePointer('coarse');
+      const f = await render();
+      input(f).focus();
+      await enter(f, 'echo hi');
+      await settle();
+      expect(document.activeElement).toBe(input(f));
+    });
+  });
+
   describe('pay', () => {
     afterEach(() => vi.restoreAllMocks());
 

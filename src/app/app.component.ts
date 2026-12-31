@@ -13,6 +13,9 @@ import { prefersReducedMotion } from '@services/motion';
 const BOOT_KEY = 'jxn-terminal-booted';
 /** User-perceived characters, so an emoji or flag under the cursor stays whole. */
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+/** True when the primary pointer is a finger, as on phones and tablets. */
+const hasCoarsePointer = (): boolean =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 
 @Component({
@@ -211,7 +214,7 @@ export class AppComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Any key while booting skips the boot; clicking the screen focuses the prompt. */
+  /** Any key while booting skips the boot; clicking the screen focuses the prompt (see focusInput). */
   @HostListener('document:keydown', ['$event'])
   onDocKey(event: KeyboardEvent): void {
     if (this.booting()) {
@@ -293,7 +296,9 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.themeOpen() && !(e.target as HTMLElement).closest?.('.theme-pick')) this.closeThemes();
   }
 
+  /** Focuses the prompt from code. Skipped on touch devices, where focus opens the on-screen keyboard. */
   private focusInput(preventScroll = true): void {
+    if (hasCoarsePointer()) return;
     setTimeout(() => this.cmdInput?.nativeElement.focus({ preventScroll }), 0);
   }
 
