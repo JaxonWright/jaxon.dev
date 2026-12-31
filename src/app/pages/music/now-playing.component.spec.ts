@@ -51,8 +51,8 @@ describe('NowPlayingComponent', () => {
     expect(el.textContent).not.toContain('Last played');
     const meter = el.querySelector('.eq');
     expect(meter?.getAttribute('aria-hidden')).toBe('true');
-    expect(meter?.textContent).toMatch(/[█▇▆▅▄▃▂▁]/);
-    expect(meter?.textContent).toContain('\n');
+    expect(meter?.querySelectorAll('.bar').length).toBe(7);
+    expect(meter?.querySelectorAll('.bar i').length).toBe(42);
     const row = el.querySelector('.np')!;
     expect(row.lastElementChild).toBe(meter);
     expect(el.querySelector('img')?.getAttribute('src')).toBe('https://i.scdn.co/image/medium');

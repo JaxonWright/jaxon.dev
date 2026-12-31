@@ -16,19 +16,15 @@
         <span class="muted">{{ track.artist }}@if (track.album) { · {{ track.album }} }</span>
         <span class="status">open on spotify ↗</span>
       </span>
-      <pre class="eq" aria-hidden="true"><span>  █ ▆  
-█ █ █ ▃
-█ █ █ █
-█ █ █ █</span><span>█   █ ▄
-█ ▅ █ █
-█ █ █ █
-█ █ █ █</span><span>▆ █   █
-█ █ ▂ █
-█ █ █ █
-█ █ █ █</span><span>  ▃ █  
-▄ █ █ ▇
-█ █ █ █
-█ █ █ █</span></pre>
+      <span class="eq" aria-hidden="true">
+        @for (bar of meter(); track $index) {
+          <span class="bar">
+            @for (cell of bar; track $index) {
+              <i [style.opacity]="cell"></i>
+            }
+          </span>
+        }
+      </span>
     </a>
   </section>
 }
