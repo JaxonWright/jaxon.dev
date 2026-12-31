@@ -5,7 +5,7 @@
 }
 .now-playing { margin: 10px 0 16px; }
 .np {
-  display: flex; gap: 12px; align-items: flex-start; padding: 6px;
+  display: flex; gap: 12px; align-items: center; padding: 6px;
   border: 1px solid color-mix(in srgb, var(--t-accent) 45%, transparent);
   text-decoration: none !important; color: var(--t-text) !important; max-width: 42rem;
 }
@@ -17,14 +17,17 @@ img { object-fit: cover; filter: grayscale(1) contrast(1.2); image-rendering: pi
   display: flex; align-items: center; justify-content: center;
   border: 1px solid color-mix(in srgb, var(--t-accent) 45%, transparent); color: var(--t-accent); font-size: 1.4em;
 }
-.meta { display: flex; flex-direction: column; min-width: 0; }
-.name { color: var(--t-primary); text-transform: uppercase; overflow-wrap: anywhere; }
-.status { color: var(--t-secondary); font-size: .9em; margin-top: 2px; display: flex; align-items: flex-end; gap: 1ch; }
+.meta { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.name, .muted, .status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name { color: var(--t-primary); text-transform: uppercase; }
+.status { color: var(--t-secondary); font-size: .9em; margin-top: 2px; }
 .eq {
+  flex: none;
+  margin: 0 0 0 auto;
   display: inline-grid;
-  color: var(--t-primary);
+  color: var(--t-accent);
   font-family: var(--t-font);
-  font-size: 1.35em;
+  font-size: 1.15em;
   line-height: 1;
   letter-spacing: 0;
 }
@@ -48,5 +51,5 @@ img { object-fit: cover; filter: grayscale(1) contrast(1.2); image-rendering: pi
 }
 @media (max-width: 640px) {
   img, .art-fallback { width: 56px; height: 56px; }
-  .eq { font-size: 1.15em; }
+  .eq { font-size: 1em; }
 }
