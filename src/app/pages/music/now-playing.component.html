@@ -2,8 +2,8 @@
 @if (current(); as track) {
   <section class="now-playing" aria-labelledby="now-playing-heading">
     <h2 id="now-playing-heading">Now playing</h2>
-    <a class="np" [href]="track.url || 'https://www.last.fm'" target="_blank" rel="noopener noreferrer"
-       [attr.aria-label]="'Now playing: ' + track.track + ' by ' + track.artist + ' on Last.fm'">
+    <a class="np" [href]="track.url || 'https://open.spotify.com'" target="_blank" rel="noopener noreferrer"
+       [attr.aria-label]="'Now playing: ' + track.track + ' by ' + track.artist + ' on Spotify'">
       @if (track.imageUrl) {
         <img [src]="track.imageUrl" alt="" width="72" height="72">
       } @else {
@@ -14,7 +14,7 @@
         <span class="muted">{{ track.artist }}@if (track.album) { · {{ track.album }} }</span>
         <span class="status">
           <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
-          scrobbling now · open on last.fm ↗
+          playing now · open on spotify ↗
         </span>
       </span>
     </a>

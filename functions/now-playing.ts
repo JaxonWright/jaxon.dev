@@ -6,113 +6,122 @@ export interface NowPlayingTrack {
   album: string | null;
   imageUrl: string | null;
   url: string | null;
-  playedAt: string | null;
 }
 
 export interface NowPlayingResponse {
   track: NowPlayingTrack | null;
 }
 
-export interface LastfmEnv {
-  LASTFM_USERNAME?: string;
+export interface SpotifyEnv {
+  SPOTIFY_CLIENT_ID?: string;
+  SPOTIFY_CLIENT_SECRET?: string;
+  SPOTIFY_REFRESH_TOKEN?: string;
 }
 
-export const DEFAULT_LASTFM_USERNAME = 'jxnw';
 const CACHE_SECONDS = 30;
-const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const TOKEN_URL = 'https://accounts.spotify.com/api/token';
+const NOW_PLAYING_URL = 'https://api.spotify.com/v1/me/player/currently-playing';
+/** Refresh a minute before Spotify's expiry so a cached token is still valid for the request. */
+const TOKEN_SKEW_MS = 60_000;
 
-function decodeEntities(value: string): string {
-  return value
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)));
+interface TokenCache {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
 }
 
-function stripTags(value: string): string {
-  return decodeEntities(value.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+/** Per-isolate cache. A new isolate starts empty and refreshes on the next request. */
+let tokenCache: TokenCache | null = null;
+
+export function resetSpotifyTokenCache(): void {
+  tokenCache = null;
 }
 
-function attr(tag: string, name: string): string {
-  const match = tag.match(new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, 'i'));
-  return decodeEntities((match?.[2] ?? match?.[3] ?? '').trim());
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
 }
 
-function httpsUrl(value: string): string | null {
-  const trimmed = value.trim();
+function httpsUrl(value: unknown): string | null {
+  const trimmed = text(value);
   if (!trimmed) return null;
-  if (trimmed.startsWith('https://')) return trimmed;
-  if (trimmed.startsWith('http://')) return `https://${trimmed.slice('http://'.length)}`;
-  if (trimmed.startsWith('//')) return `https:${trimmed}`;
-  if (trimmed.startsWith('/')) return `https://www.last.fm${trimmed}`;
-  return null;
-}
-
-function largerArt(url: string): string {
-  return url.replace(/\/i\/u\/(?:\d+s|\d+x\d+)\//, '/i/u/300x300/');
-}
-
-/** First recent-tracks row Last.fm marks as currently scrobbling. */
-export function findNowPlayingRow(html: string): string | null {
-  const open = /<tr\b([^>]*)>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = open.exec(html))) {
-    if (!/\bchartlist-row--now-scrobbling\b/.test(match[1])) continue;
-    const end = html.indexOf('</tr>', match.index);
-    if (end < 0) return null;
-    return html.slice(match.index, end + 5);
-  }
-  return null;
-}
-
-function cellHtml(row: string, className: string): string {
-  const re = new RegExp(`<td\\b[^>]*\\b${className}\\b[^>]*>([\\s\\S]*?)<\\/td>`, 'i');
-  return row.match(re)?.[1] ?? '';
-}
-
-function firstAnchor(html: string): { href: string; title: string; text: string } | null {
-  const match = html.match(/<a\b([^>]*)>([\s\S]*?)<\/a>/i);
-  if (!match) return null;
-  return { href: attr(match[1], 'href'), title: attr(match[1], 'title'), text: stripTags(match[2]) };
-}
-
-/** Parse a Last.fm profile or recent-tracks partial. Returns null track unless a now-scrobbling row is present. */
-export function parseNowPlayingHtml(html: unknown): NowPlayingResponse {
   try {
-    if (typeof html !== 'string' || !html.includes('chartlist-row--now-scrobbling')) return { track: null };
-    const row = findNowPlayingRow(html);
-    if (!row) return { track: null };
+    const url = new URL(trimmed);
+    return url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
-    const nameCell = cellHtml(row, 'chartlist-name');
-    const artistCell = cellHtml(row, 'chartlist-artist');
-    const imageCell = cellHtml(row, 'chartlist-image');
-    const nameLink = firstAnchor(nameCell);
-    const artistLink = firstAnchor(artistCell);
-    const playTag = row.match(/<a\b[^>]*\bchartlist-play-button\b[^>]*>/i)?.[0] ?? '';
+function spotifyTrackUrl(value: unknown): string | null {
+  const href = httpsUrl(value);
+  if (!href) return null;
+  try {
+    return new URL(href).hostname === 'open.spotify.com' ? href : null;
+  } catch {
+    return null;
+  }
+}
 
-    const track = nameLink?.title || nameLink?.text || attr(playTag, 'data-track-name');
-    const artist = artistLink?.title || artistLink?.text || attr(playTag, 'data-artist-name');
+/** Prefer a cover near 300px. Spotify lists album images widest first. */
+function albumArt(images: unknown): string | null {
+  if (!Array.isArray(images)) return null;
+  const usable = images
+    .map(image => {
+      if (!image || typeof image !== 'object') return null;
+      const url = httpsUrl((image as { url?: unknown }).url);
+      if (!url) return null;
+      const width = (image as { width?: unknown }).width;
+      return { url, width: typeof width === 'number' ? width : 0 };
+    })
+    .filter((image): image is { url: string; width: number } => image !== null);
+  if (!usable.length) return null;
+  usable.sort((a, b) => Math.abs((a.width || 300) - 300) - Math.abs((b.width || 300) - 300));
+  return usable[0].url;
+}
+
+function artistNames(artists: unknown): string {
+  if (!Array.isArray(artists)) return '';
+  return artists
+    .map(artist => (artist && typeof artist === 'object' ? text((artist as { name?: unknown }).name) : ''))
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** Keep a track only while Spotify says it is playing. Pause, ads, episodes, and junk hide the widget. */
+export function parseCurrentlyPlaying(payload: unknown): NowPlayingResponse {
+  try {
+    if (!payload || typeof payload !== 'object') return { track: null };
+    const body = payload as {
+      is_playing?: unknown;
+      currently_playing_type?: unknown;
+      item?: unknown;
+    };
+    if (body.is_playing !== true) return { track: null };
+    if (body.currently_playing_type !== 'track') return { track: null };
+    if (!body.item || typeof body.item !== 'object') return { track: null };
+
+    const item = body.item as {
+      type?: unknown;
+      name?: unknown;
+      artists?: unknown;
+      album?: { name?: unknown; images?: unknown } | null;
+      external_urls?: { spotify?: unknown } | null;
+    };
+    if (item.type !== 'track') return { track: null };
+
+    const track = text(item.name);
+    const artist = artistNames(item.artists);
     if (!track || !artist) return { track: null };
 
-    const imgTag = imageCell.match(/<img\b[^>]*>/i)?.[0] ?? '';
-    const imageUrl = httpsUrl(largerArt(attr(imgTag, 'src')));
-    const album = attr(imgTag, 'alt') || null;
-    const trackPath = attr(playTag, 'data-track-url') || nameLink?.href || '';
-    const url = httpsUrl(trackPath.startsWith('/music/') ? trackPath : (nameLink?.href || ''));
-
+    const album = item.album && typeof item.album === 'object' ? text(item.album.name) : '';
     return {
       track: {
         nowPlaying: true,
         track,
         artist,
-        album,
-        imageUrl,
-        url,
-        playedAt: null,
+        album: album || null,
+        imageUrl: albumArt(item.album && typeof item.album === 'object' ? item.album.images : null),
+        url: spotifyTrackUrl(item.external_urls && typeof item.external_urls === 'object' ? item.external_urls.spotify : null),
       },
     };
   } catch {
@@ -120,9 +129,9 @@ export function parseNowPlayingHtml(html: unknown): NowPlayingResponse {
   }
 }
 
-export function jsonResponse(body: NowPlayingResponse, status = 200): Response {
+export function jsonResponse(body: NowPlayingResponse): Response {
   return new Response(JSON.stringify(body), {
-    status,
+    status: 200,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': `public, max-age=${CACHE_SECONDS}, s-maxage=${CACHE_SECONDS}`,
@@ -130,29 +139,92 @@ export function jsonResponse(body: NowPlayingResponse, status = 200): Response {
   });
 }
 
-export function lastfmUsername(env: LastfmEnv): string {
-  return env.LASTFM_USERNAME?.trim() || DEFAULT_LASTFM_USERNAME;
+function credentials(env: SpotifyEnv): { clientId: string; clientSecret: string; refreshToken: string } | null {
+  const clientId = env.SPOTIFY_CLIENT_ID?.trim() ?? '';
+  const clientSecret = env.SPOTIFY_CLIENT_SECRET?.trim() ?? '';
+  const refreshToken = env.SPOTIFY_REFRESH_TOKEN?.trim() ?? '';
+  if (!clientId || !clientSecret || !refreshToken) return null;
+  return { clientId, clientSecret, refreshToken };
+}
+
+function basicAuth(clientId: string, clientSecret: string): string {
+  return 'Basic ' + btoa(`${clientId}:${clientSecret}`);
+}
+
+async function refreshAccessToken(
+  creds: { clientId: string; clientSecret: string; refreshToken: string },
+  fetchImpl: typeof fetch,
+): Promise<string | null> {
+  const refreshToken = tokenCache?.refreshToken || creds.refreshToken;
+  const res = await fetchImpl(TOKEN_URL, {
+    method: 'POST',
+    headers: {
+      Authorization: basicAuth(creds.clientId, creds.clientSecret),
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+    }),
+  });
+  if (!res.ok) {
+    tokenCache = null;
+    return null;
+  }
+  const payload = await res.json() as { access_token?: unknown; expires_in?: unknown; refresh_token?: unknown };
+  const accessToken = text(payload.access_token);
+  if (!accessToken) {
+    tokenCache = null;
+    return null;
+  }
+  const expiresIn = typeof payload.expires_in === 'number' && payload.expires_in > 0 ? payload.expires_in : 3600;
+  const rotated = text(payload.refresh_token);
+  tokenCache = {
+    accessToken,
+    // Spotify may rotate the refresh token. Keep the new one for this isolate; the env var stays the fallback.
+    refreshToken: rotated || refreshToken,
+    expiresAt: Date.now() + Math.max(expiresIn * 1000 - TOKEN_SKEW_MS, 30_000),
+  };
+  return accessToken;
+}
+
+async function accessToken(
+  creds: { clientId: string; clientSecret: string; refreshToken: string },
+  fetchImpl: typeof fetch,
+  forceRefresh: boolean,
+): Promise<string | null> {
+  if (!forceRefresh && tokenCache && Date.now() < tokenCache.expiresAt) return tokenCache.accessToken;
+  return refreshAccessToken(creds, fetchImpl);
+}
+
+async function fetchCurrentlyPlaying(token: string, fetchImpl: typeof fetch): Promise<Response> {
+  return fetchImpl(NOW_PLAYING_URL, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 export async function loadNowPlaying(
-  env: LastfmEnv,
+  env: SpotifyEnv,
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
-  const user = lastfmUsername(env);
-  const url = `https://www.last.fm/user/${encodeURIComponent(user)}`;
-
   try {
-    const res = await fetchImpl(url, {
-      headers: {
-        Accept: 'text/html,application/xhtml+xml',
-        'Accept-Language': 'en-US,en;q=0.9',
-        'User-Agent': USER_AGENT,
-      },
-    });
-    if (!res.ok) return jsonResponse({ track: null });
-    const html = await res.text();
-    if (/Rate Limited|Your request was blocked/i.test(html)) return jsonResponse({ track: null });
-    return jsonResponse(parseNowPlayingHtml(html));
+    const creds = credentials(env);
+    if (!creds) return jsonResponse({ track: null });
+
+    let token = await accessToken(creds, fetchImpl, false);
+    if (!token) return jsonResponse({ track: null });
+
+    let playing = await fetchCurrentlyPlaying(token, fetchImpl);
+    if (playing.status === 401) {
+      tokenCache = null;
+      token = await accessToken(creds, fetchImpl, true);
+      if (!token) return jsonResponse({ track: null });
+      playing = await fetchCurrentlyPlaying(token, fetchImpl);
+    }
+
+    // 204 means Spotify has nothing to report. Paused playback still returns 200 with is_playing false.
+    if (playing.status === 204 || !playing.ok) return jsonResponse({ track: null });
+    return jsonResponse(parseCurrentlyPlaying(await playing.json()));
   } catch {
     return jsonResponse({ track: null });
   }

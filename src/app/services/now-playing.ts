@@ -5,7 +5,6 @@ export interface NowPlayingTrack {
   album: string | null;
   imageUrl: string | null;
   url: string | null;
-  playedAt: string | null;
 }
 
 export interface NowPlayingResponse {
@@ -26,6 +25,5 @@ export function parseNowPlaying(payload: unknown): NowPlayingTrack | null {
     album: typeof track.album === 'string' && track.album.trim() ? track.album.trim() : null,
     imageUrl: typeof track.imageUrl === 'string' && track.imageUrl.trim() ? track.imageUrl.trim() : null,
     url: typeof track.url === 'string' && track.url.trim() ? track.url.trim() : null,
-    playedAt: null,
   };
 }

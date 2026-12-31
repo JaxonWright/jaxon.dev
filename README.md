@@ -32,7 +32,7 @@ Run `npm install`, then `npm start` to serve locally. `npm test` runs the unit t
 `npm run build` fetches two data files before building. `npm start` and `npm test` only create them if they are missing.
 - `scripts/fetch-spotify-playlists.mjs` writes the playlists. It needs `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, from the environment or a `.env` file.
 - `scripts/fetch-contributions.mjs` writes the open source contributions from the GitHub API. `GITHUB_TOKEN` is optional and raises the rate limit. If the fetch fails, it falls back to a committed snapshot.
-- The playlists page shows a live Last.fm now-playing widget. A Cloudflare Pages Function reads the public profile for `LASTFM_USERNAME`, defaulting to `jxnw` (`functions/api/now-playing.ts`). The widget appears only while a track is scrobbling. This scrape can break if Last.fm changes its page markup.
+- The playlists page shows a live Spotify now-playing widget. A Cloudflare Pages Function (`functions/api/now-playing.ts`) refreshes a user token and reads `GET /v1/me/player/currently-playing`. The widget appears only while a track is playing. `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` are the same credentials used for playlists. The Function also needs `SPOTIFY_REFRESH_TOKEN`, obtained once with `npm run spotify:auth` after adding the redirect URI `http://127.0.0.1:8888/callback` to the Spotify app. Spotify requires that loopback IP; `localhost` is rejected.
 
 ### Generated assets
 These are committed, so rerun them only when their source changes.

@@ -1,116 +1,129 @@
-import { loadNowPlaying, parseNowPlayingHtml } from '../../../functions/now-playing';
+import { loadNowPlaying, parseCurrentlyPlaying, resetSpotifyTokenCache } from '../../../functions/now-playing';
 
-/** Recent-track row shape taken from the archived jxnw profile, with the now-scrobbling class Last.fm adds while a track is playing. */
-const nowPlayingHtml = `
-<section id="recent-tracks-section">
-  <h2>Recent Tracks</h2>
-  <table class="chartlist">
-    <tbody>
-      <tr class="chartlist-row chartlist-row--with-artist chartlist-row--now-scrobbling js-focus-controls-container" data-scrobble-row>
-        <td class="chartlist-play">
-          <a class="chartlist-play-button js-playlink" data-track-name="Let It All Work Out" data-artist-name="Lil Wayne" data-track-url="/music/Lil+Wayne/_/Let+It+All+Work+Out">Play track</a>
-        </td>
-        <td class="chartlist-image">
-          <a href="/music/Lil%27+Wayne/Tha+Carter+V" class="cover-art">
-            <img src="https://lastfm.freetls.fastly.net/i/u/64s/97d8a6695d6b93396b0ccbd63a81d564.jpg" alt="Tha Carter V" loading="lazy"/>
-          </a>
-        </td>
-        <td class="chartlist-name">
-          <a href="/music/Lil+Wayne/_/Let+It+All+Work+Out" title="Let It All Work Out">Let It All Work Out</a>
-        </td>
-        <td class="chartlist-artist">
-          <a href="/music/Lil+Wayne" title="Lil Wayne">Lil Wayne</a>
-        </td>
-        <td class="chartlist-timestamp"><span title="Saturday 11 Oct 2025, 9:55pm">Scrobbling now</span></td>
-      </tr>
-      <tr class="chartlist-row chartlist-row--with-artist" data-scrobble-row>
-        <td class="chartlist-name"><a href="/music/Lil+Wayne/_/A+Milli" title="A Milli">A Milli</a></td>
-        <td class="chartlist-artist"><a href="/music/Lil+Wayne" title="Lil Wayne">Lil Wayne</a></td>
-      </tr>
-    </tbody>
-  </table>
-</section>`;
+const env = {
+  SPOTIFY_CLIENT_ID: 'client-id',
+  SPOTIFY_CLIENT_SECRET: 'client-secret',
+  SPOTIFY_REFRESH_TOKEN: 'refresh-token',
+};
 
-const notPlayingHtml = `
-<section id="recent-tracks-section">
-  <table class="chartlist">
-    <tbody>
-      <tr class="chartlist-row chartlist-row--with-artist chartlist-row--with-buylinks js-focus-controls-container" data-scrobble-row data-timestamp="1760244935">
-        <td class="chartlist-play">
-          <a class="chartlist-play-button js-playlink" data-track-name="Let It All Work Out" data-artist-name="Lil Wayne" data-track-url="/music/Lil+Wayne/_/Let+It+All+Work+Out">Play track</a>
-        </td>
-        <td class="chartlist-image">
-          <img src="https://lastfm.freetls.fastly.net/i/u/64s/97d8a6695d6b93396b0ccbd63a81d564.jpg" alt="Tha Carter V"/>
-        </td>
-        <td class="chartlist-name">
-          <a href="/music/Lil+Wayne/_/Let+It+All+Work+Out" title="Let It All Work Out">Let It All Work Out</a>
-        </td>
-        <td class="chartlist-artist">
-          <a href="/music/Lil+Wayne" title="Lil Wayne">Lil Wayne</a>
-        </td>
-        <td class="chartlist-timestamp"><span title="Saturday 11 Oct 2025, 9:55pm">10 hours ago</span></td>
-      </tr>
-    </tbody>
-  </table>
-</section>`;
+const playingPayload = {
+  is_playing: true,
+  currently_playing_type: 'track',
+  item: {
+    type: 'track',
+    name: 'Apocalypse Dreams',
+    artists: [{ name: 'Tame Impala' }, { name: 'Guest' }],
+    album: {
+      name: 'Lonerism',
+      images: [
+        { url: 'https://i.scdn.co/image/large', width: 640, height: 640 },
+        { url: 'https://i.scdn.co/image/medium', width: 300, height: 300 },
+        { url: 'https://i.scdn.co/image/small', width: 64, height: 64 },
+      ],
+    },
+    external_urls: { spotify: 'https://open.spotify.com/track/abc123' },
+  },
+};
 
-describe('parseNowPlayingHtml', () => {
-  it('reads the now-scrobbling row from Last.fm recent-tracks markup', () => {
-    expect(parseNowPlayingHtml(nowPlayingHtml)).toEqual({
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+function spotifyFetch(playing: Response | (() => Response)) {
+  return vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    const url = String(input);
+    if (url === 'https://accounts.spotify.com/api/token') {
+      return json({ access_token: 'access-token', token_type: 'Bearer', expires_in: 3600 });
+    }
+    if (url === 'https://api.spotify.com/v1/me/player/currently-playing') {
+      return typeof playing === 'function' ? playing() : playing;
+    }
+    throw new Error(`unexpected fetch ${url}`);
+  });
+}
+
+describe('parseCurrentlyPlaying', () => {
+  it('reads a playing track, artists, album art, and Spotify link', () => {
+    expect(parseCurrentlyPlaying(playingPayload)).toEqual({
       track: {
         nowPlaying: true,
-        track: 'Let It All Work Out',
-        artist: 'Lil Wayne',
-        album: 'Tha Carter V',
-        imageUrl: 'https://lastfm.freetls.fastly.net/i/u/300x300/97d8a6695d6b93396b0ccbd63a81d564.jpg',
-        url: 'https://www.last.fm/music/Lil+Wayne/_/Let+It+All+Work+Out',
-        playedAt: null,
+        track: 'Apocalypse Dreams',
+        artist: 'Tame Impala, Guest',
+        album: 'Lonerism',
+        imageUrl: 'https://i.scdn.co/image/medium',
+        url: 'https://open.spotify.com/track/abc123',
       },
     });
   });
 
-  it('returns no track when the profile is not currently scrobbling', () => {
-    expect(parseNowPlayingHtml(notPlayingHtml)).toEqual({ track: null });
-  });
-
-  it('returns no track for changed, empty, or garbage markup', () => {
-    expect(parseNowPlayingHtml('<div class="chartlist-row--now-scrobbling">Let It All Work Out</div>')).toEqual({ track: null });
-    expect(parseNowPlayingHtml('<tr class="chartlist-row chartlist-row--now-scrobbling"><td>missing cells</td></tr>')).toEqual({ track: null });
-    expect(parseNowPlayingHtml('not html')).toEqual({ track: null });
-    expect(parseNowPlayingHtml('')).toEqual({ track: null });
-    expect(parseNowPlayingHtml(null)).toEqual({ track: null });
+  it('hides paused playback, podcasts, ads, and incomplete payloads', () => {
+    expect(parseCurrentlyPlaying({ ...playingPayload, is_playing: false })).toEqual({ track: null });
+    expect(parseCurrentlyPlaying({ ...playingPayload, currently_playing_type: 'episode', item: { ...playingPayload.item, type: 'episode' } })).toEqual({ track: null });
+    expect(parseCurrentlyPlaying({ ...playingPayload, currently_playing_type: 'ad', item: null })).toEqual({ track: null });
+    expect(parseCurrentlyPlaying({ is_playing: true, currently_playing_type: 'track', item: null })).toEqual({ track: null });
+    expect(parseCurrentlyPlaying(null)).toEqual({ track: null });
   });
 });
 
 describe('loadNowPlaying', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => resetSpotifyTokenCache());
+  afterEach(() => {
+    resetSpotifyTokenCache();
+    vi.unstubAllGlobals();
+  });
 
-  it('defaults to jxnw and fetches the public profile with a browser user agent', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(nowPlayingHtml, { status: 200 }));
-    const res = await loadNowPlaying({}, fetchImpl);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(String(fetchImpl.mock.calls[0][0])).toBe('https://www.last.fm/user/jxnw');
-    const headers = fetchImpl.mock.calls[0][1].headers as Record<string, string>;
-    expect(headers['User-Agent']).toContain('Mozilla/5.0');
+  it('exchanges the refresh token and returns the playing track', async () => {
+    const fetchImpl = spotifyFetch(json(playingPayload));
+    const res = await loadNowPlaying(env, fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(String(fetchImpl.mock.calls[0][0])).toBe('https://accounts.spotify.com/api/token');
+    const tokenInit = fetchImpl.mock.calls[0][1] as RequestInit;
+    expect(tokenInit.method).toBe('POST');
+    expect(String(tokenInit.body)).toContain('grant_type=refresh_token');
+    expect(String(tokenInit.body)).toContain('refresh_token=refresh-token');
+    expect((tokenInit.headers as Record<string, string>).Authorization).toBe('Basic ' + btoa('client-id:client-secret'));
+    expect(String(fetchImpl.mock.calls[1][0])).toBe('https://api.spotify.com/v1/me/player/currently-playing');
+    expect((fetchImpl.mock.calls[1][1] as RequestInit).headers).toEqual({ Authorization: 'Bearer access-token' });
     expect(res.headers.get('Cache-Control')).toContain('max-age=30');
-    expect((await res.json()).track.track).toBe('Let It All Work Out');
+    expect(await res.json()).toEqual(parseCurrentlyPlaying(playingPayload));
   });
 
-  it('lets LASTFM_USERNAME override the default', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(notPlayingHtml, { status: 200 }));
-    const res = await loadNowPlaying({ LASTFM_USERNAME: 'rj' }, fetchImpl);
-    expect(String(fetchImpl.mock.calls[0][0])).toBe('https://www.last.fm/user/rj');
-    expect(await res.json()).toEqual({ track: null });
+  it('reuses a cached access token on the next request', async () => {
+    const fetchImpl = spotifyFetch(json(playingPayload));
+    await loadNowPlaying(env, fetchImpl);
+    await loadNowPlaying(env, fetchImpl);
+    const tokenCalls = fetchImpl.mock.calls.filter(call => String(call[0]).includes('/api/token'));
+    expect(tokenCalls).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
-  it('fails quietly when Last.fm errors, blocks, or returns junk', async () => {
-    const blocked = vi.fn().mockResolvedValue(new Response('<title>Last.fm - Rate Limited</title>', { status: 406 }));
-    expect(await (await loadNowPlaying({}, blocked)).json()).toEqual({ track: null });
+  it('hides the widget when playback is paused', async () => {
+    const fetchImpl = spotifyFetch(json({ ...playingPayload, is_playing: false }));
+    expect(await (await loadNowPlaying(env, fetchImpl)).json()).toEqual({ track: null });
+  });
 
-    const junk = vi.fn().mockResolvedValue(new Response('<<<', { status: 200 }));
-    expect(await (await loadNowPlaying({}, junk)).json()).toEqual({ track: null });
+  it('hides the widget on a 204 with no current playback', async () => {
+    const fetchImpl = spotifyFetch(new Response(null, { status: 204 }));
+    expect(await (await loadNowPlaying(env, fetchImpl)).json()).toEqual({ track: null });
+  });
 
+  it('fails quietly when the token exchange or currently-playing request errors', async () => {
+    const tokenFail = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (String(input).includes('/api/token')) return json({ error: 'invalid_grant' }, 400);
+      throw new Error('currently-playing should not be called');
+    });
+    expect(await (await loadNowPlaying(env, tokenFail)).json()).toEqual({ track: null });
+
+    resetSpotifyTokenCache();
+    const playingFail = spotifyFetch(json({ error: 'server' }, 500));
+    expect(await (await loadNowPlaying(env, playingFail)).json()).toEqual({ track: null });
+
+    resetSpotifyTokenCache();
     const offline = vi.fn().mockRejectedValue(new Error('network'));
-    expect(await (await loadNowPlaying({}, offline)).json()).toEqual({ track: null });
+    expect(await (await loadNowPlaying(env, offline)).json()).toEqual({ track: null });
+
+    const missing = vi.fn();
+    expect(await (await loadNowPlaying({}, missing)).json()).toEqual({ track: null });
+    expect(missing).not.toHaveBeenCalled();
   });
 });

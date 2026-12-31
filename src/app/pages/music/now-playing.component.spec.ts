@@ -8,9 +8,8 @@ const playing = {
     track: 'Apocalypse Dreams',
     artist: 'Tame Impala',
     album: 'Lonerism',
-    imageUrl: 'https://lastfm.example/art.jpg',
-    url: 'https://www.last.fm/music/Tame+Impala/_/Apocalypse+Dreams',
-    playedAt: null,
+    imageUrl: 'https://i.scdn.co/image/medium',
+    url: 'https://open.spotify.com/track/abc123',
   },
 };
 
@@ -27,7 +26,7 @@ async function render() {
 }
 
 describe('parseNowPlaying', () => {
-  it('accepts a now-playing track and ignores last-played payloads', () => {
+  it('accepts a now-playing track and ignores hidden payloads', () => {
     expect(parseNowPlaying(playing)?.track).toBe('Apocalypse Dreams');
     expect(parseNowPlaying({ track: { ...playing.track, nowPlaying: false } })).toBeNull();
     expect(parseNowPlaying({ track: null })).toBeNull();
@@ -41,22 +40,22 @@ describe('NowPlayingComponent', () => {
     vi.useRealTimers();
   });
 
-  it('shows the current scrobble with album art and a Last.fm link', async () => {
+  it('shows the current track with album art and a Spotify link', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(playing)));
     const { el } = await render();
     expect(el.querySelector('h2')?.textContent).toBe('Now playing');
     expect(el.textContent).toContain('Apocalypse Dreams');
     expect(el.textContent).toContain('Tame Impala');
-    expect(el.textContent).toContain('scrobbling now');
+    expect(el.textContent).toContain('playing now');
     expect(el.textContent).not.toContain('Last played');
-    expect(el.querySelector('img')?.getAttribute('src')).toBe('https://lastfm.example/art.jpg');
+    expect(el.querySelector('img')?.getAttribute('src')).toBe('https://i.scdn.co/image/medium');
     const link = el.querySelector('a.np') as HTMLAnchorElement;
     expect(link.href).toBe(playing.track.url);
-    expect(link.getAttribute('aria-label')).toContain('Now playing: Apocalypse Dreams by Tame Impala');
+    expect(link.getAttribute('aria-label')).toContain('Now playing: Apocalypse Dreams by Tame Impala on Spotify');
     expect(el.querySelector('[aria-live="polite"]')?.textContent).toBe('Now playing: Apocalypse Dreams by Tame Impala');
   });
 
-  it('hides itself when nothing is scrobbling or the API errors', async () => {
+  it('hides itself when nothing is playing or the API errors', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ track: null })));
     const empty = await render();
     expect(empty.el.querySelector('.now-playing')).toBeNull();
@@ -64,10 +63,10 @@ describe('NowPlayingComponent', () => {
 
     TestBed.resetTestingModule();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
-      track: { nowPlaying: false, track: 'Old Song', artist: 'Someone', album: null, imageUrl: null, url: null, playedAt: '2026-12-31T16:00:00.000Z' },
+      track: { nowPlaying: false, track: 'Old Song', artist: 'Someone', album: null, imageUrl: null, url: null },
     })));
-    const lastPlayed = await render();
-    expect(lastPlayed.el.querySelector('.now-playing')).toBeNull();
+    const paused = await render();
+    expect(paused.el.querySelector('.now-playing')).toBeNull();
 
     TestBed.resetTestingModule();
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
