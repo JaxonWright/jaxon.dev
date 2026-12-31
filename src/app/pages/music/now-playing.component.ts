@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { NowPlayingPoll } from '@services/now-playing-poll';
 import { MeterSim, STATIC_LEVELS, cellsFor } from './now-playing-meter';
 
@@ -19,6 +19,8 @@ export class NowPlayingComponent implements OnInit {
   readonly announcement = this.poll.announcement;
   readonly headingId = `now-playing-heading-${++nextHeading}`;
   readonly announceLive = computed(() => this.poll.announcer() === this.owner);
+  /** Home uses the same section markup as Experience. Playlists keeps the card row. */
+  readonly variant = input<'card' | 'section'>('card');
   readonly meter = signal(STATIC_LEVELS.map(level => cellsFor(level)));
   private sim: MeterSim | null = null;
   private raf = 0;

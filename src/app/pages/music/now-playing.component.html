@@ -2,20 +2,22 @@
   <p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
 }
 @if (current(); as track) {
-  <section class="now-playing" [attr.aria-labelledby]="headingId">
+  @if (variant() === 'section') {
     <h2 [id]="headingId">Now playing</h2>
-    <a class="np" [href]="track.url || 'https://open.spotify.com'" target="_blank" rel="noopener noreferrer"
-       [attr.aria-label]="'Now playing: ' + track.track + ' by ' + track.artist + ' on Spotify'">
+    <div class="block with-art now-playing">
       @if (track.imageUrl) {
-        <img [src]="track.imageUrl" alt="" width="72" height="72">
+        <img class="art" [src]="track.imageUrl" alt="" width="72" height="72">
       } @else {
-        <span class="art-fallback" aria-hidden="true">♪</span>
+        <span class="art art-fallback" aria-hidden="true">♪</span>
       }
-      <span class="meta">
-        <span class="name">{{ track.track }}</span>
-        <span class="muted">{{ track.artist }}@if (track.album) { · {{ track.album }} }</span>
-        <span class="status">open on spotify ↗</span>
-      </span>
+      <div>
+        <h3>
+          <a [href]="track.url || 'https://open.spotify.com'" target="_blank" rel="noopener noreferrer"
+             [attr.aria-label]="'Now playing: ' + track.track + ' by ' + track.artist + ' on Spotify'">{{ track.track }}</a>
+        </h3>
+        <p class="dim">{{ track.artist }}@if (track.album) { · {{ track.album }} }</p>
+        <p><a [href]="track.url || 'https://open.spotify.com'" target="_blank" rel="noopener noreferrer">open on spotify ↗</a></p>
+      </div>
       <span class="eq" aria-hidden="true">
         @for (bar of meter(); track $index) {
           <span class="bar">
@@ -25,6 +27,32 @@
           </span>
         }
       </span>
-    </a>
-  </section>
+    </div>
+  } @else {
+    <section class="now-playing" [attr.aria-labelledby]="headingId">
+      <h2 [id]="headingId">Now playing</h2>
+      <a class="np" [href]="track.url || 'https://open.spotify.com'" target="_blank" rel="noopener noreferrer"
+         [attr.aria-label]="'Now playing: ' + track.track + ' by ' + track.artist + ' on Spotify'">
+        @if (track.imageUrl) {
+          <img [src]="track.imageUrl" alt="" width="72" height="72">
+        } @else {
+          <span class="art-fallback" aria-hidden="true">♪</span>
+        }
+        <span class="meta">
+          <span class="name">{{ track.track }}</span>
+          <span class="muted">{{ track.artist }}@if (track.album) { · {{ track.album }} }</span>
+          <span class="status">open on spotify ↗</span>
+        </span>
+        <span class="eq" aria-hidden="true">
+          @for (bar of meter(); track $index) {
+            <span class="bar">
+              @for (cell of bar; track $index) {
+                <i [style.opacity]="cell"></i>
+              }
+            </span>
+          }
+        </span>
+      </a>
+    </section>
+  }
 }

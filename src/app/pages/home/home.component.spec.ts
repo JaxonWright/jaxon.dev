@@ -76,6 +76,12 @@ describe('HomeComponent', () => {
     const widget = page.querySelector('app-now-playing .now-playing');
     const experience = [...page.querySelectorAll('h2')].find(h => h.textContent === 'Experience')!;
     expect(widget).not.toBeNull();
+    expect(page.querySelector('app-now-playing h2')?.textContent).toBe('Now playing');
+    expect(widget!.classList.contains('block')).toBe(true);
+    expect(widget!.classList.contains('with-art')).toBe(true);
+    expect(widget!.querySelector('h3')?.textContent).toContain('Apocalypse Dreams');
+    expect(widget!.querySelector('p.dim')?.textContent).toContain('Tame Impala');
+    expect(page.querySelector('app-now-playing .np')).toBeNull();
     expect(bio.compareDocumentPosition(widget!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(widget!.compareDocumentPosition(experience) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(widget!.textContent).toContain('Tame Impala');
